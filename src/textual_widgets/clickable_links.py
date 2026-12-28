@@ -16,8 +16,9 @@ Verwendung:
 Beide Methoden produzieren ein Markup-Snippet vom Format
 ``[@click=app.open_link({id})]label[/]``. Beim Klick (oder Enter waehrend
 Hover) ruft Textual ``action_open_link(id)`` auf, das die Mixin bereitstellt:
-http(s)-URLs gehen ueber ``webbrowser.open``, lokale Pfade ueber das jeweilige
-Standard-OS-Kommando.
+http(s)-URLs gehen ueber ``webbrowser.open``, vorhandene lokale Dateien ueber das
+jeweilige Standard-OS-Kommando. Andere Schemata (``file:``, ``ms-settings:``) und
+Netzwerkpfade werden ignoriert, sie kaemen sonst ungeprueft beim Betriebssystem an.
 
 Sonderzeichen in URLs/Pfaden sind unkritisch, weil die Targets in einer
 internen Registry liegen und das Markup nur die ID enthaelt.
@@ -31,11 +32,33 @@ import platform
 import re
 import subprocess
 import webbrowser
+from pathlib import Path
 from typing import Any
 
 # http(s)-URL — vermeidet die Re-Linkifizierung von URLs, die bereits in einem
 # ``[link …]``- oder ``[@click=…]``-Markup-Block stecken.
 _URL_RE = re.compile(r"(?<!=)(?<!\])(?<!\")(https?://[^\s\[\]<>\"']+)")
+
+# "file:", "ms-settings:" - ein einzelner Buchstabe ist ein Windows-Laufwerk.
+_SCHEMA_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
+
+
+def _ist_lokale_datei(target: str) -> bool:
+    """Prueft, ob das Ziel ein vorhandener lokaler Pfad ist.
+
+    Args:
+        target:
+            Das registrierte Klick-Ziel.
+
+    Returns:
+        False bei Netzwerkpfaden, fremden Schemata und fehlenden Dateien.
+    """
+    if target.startswith(("\\\\", "//", "\\/", "/\\", "-")) or _SCHEMA_RE.match(target):
+        return False
+    try:
+        return Path(target).exists()
+    except (OSError, ValueError):
+        return False
 
 
 class ClickableLinksMixin:
@@ -58,7 +81,8 @@ class ClickableLinksMixin:
 
         Args:
             text:
-                Sichtbarer Linktext.
+                Sichtbarer Linktext. Wird als Markup eingesetzt, Fremdtext (URLs,
+                Seitentitel) muss der Aufrufer vorher maskieren.
             target:
                 URL (``http://`` / ``https://``) oder lokaler Dateipfad.
 
@@ -107,6 +131,8 @@ class ClickableLinksMixin:
         if target.startswith(("http://", "https://")):
             with contextlib.suppress(Exception):
                 webbrowser.open(target)
+            return
+        if not _ist_lokale_datei(target):
             return
         with contextlib.suppress(Exception):
             if platform.system() == "Windows":

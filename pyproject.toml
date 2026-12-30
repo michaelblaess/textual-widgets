@@ -64,7 +64,7 @@ fix = { cmd = "ruff check --fix .", help = "Ruff Auto-Fix" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-textual_widgets = ["quotes/*.json"]
+textual_widgets = ["quotes/*.json", "py.typed"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -77,7 +77,7 @@ disallow_untyped_defs = true
 # ihr Fehlen ab und faellt auf Halbbloecke bzw. einen Hinweis zurueck - ohne
 # diese Ausnahme meldet mypy sie in einer Installation ohne das Extra als Fehler.
 [[tool.mypy.overrides]]
-module = ["PIL.*", "textual_image.*"]
+module = ["PIL.*", "textual_image.*", "textual_themes.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

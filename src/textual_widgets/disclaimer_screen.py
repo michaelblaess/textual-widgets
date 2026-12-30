@@ -204,7 +204,7 @@ class DisclaimerStore:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        version = data.get("accepted_version")
+        version = data.get("accepted_version") if isinstance(data, dict) else None
         return version if isinstance(version, str) else None
 
     def record(self, version: str = DISCLAIMER_VERSION) -> None:

@@ -111,7 +111,16 @@ class ClickableLinksMixin:
         Returns:
             Die Nachricht mit allen rohen URLs als klickbarem Markup.
         """
-        return _URL_RE.sub(lambda m: self.link_markup(m.group(1), m.group(1)), message)
+        return _URL_RE.sub(self._url_markup, message)
+
+    def _url_markup(self, match: re.Match[str]) -> str:
+        """Markup zu einer gefundenen URL, Satzzeichen am Ende bleiben Text."""
+        found = match.group(1)
+        url = found.rstrip(".,;:!?")
+        # "(siehe https://x.de/a)" - die Klammer gehoert nur dazu, wenn sie in der URL aufging
+        while url.endswith(")") and url.count(")") > url.count("("):
+            url = url[:-1].rstrip(".,;:!?")
+        return f"{self.link_markup(url, url)}{found[len(url) :]}"
 
     def action_open_link(self, link_id: str) -> None:
         """Oeffnet das zur ID registrierte URL/Datei-Ziel im OS-Standard-Programm.
@@ -136,8 +145,12 @@ class ClickableLinksMixin:
             return
         with contextlib.suppress(Exception):
             if platform.system() == "Windows":
-                os.startfile(target)  # type: ignore[attr-defined]
+                os.startfile(target)  # type: ignore[attr-defined,unused-ignore]
             elif platform.system() == "Darwin":
-                subprocess.Popen(["open", target])
+                subprocess.Popen(
+                    ["open", target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
             else:
-                subprocess.Popen(["xdg-open", target])
+                subprocess.Popen(
+                    ["xdg-open", target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )

@@ -33,13 +33,14 @@ Inspiriert von NSPC911/rovr's ``tests/conftest.py``.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from textual.dom import DOMNode
 from textual.pilot import Pilot
 
 
 async def iter_until(
-    pilot: Pilot,
+    pilot: Pilot[Any],
     condition: Callable[[], bool],
     timeout: float = 2.0,  # noqa: ASYNC109 - timeout is part of the public API
     interval: float = 0.1,
@@ -67,7 +68,7 @@ async def iter_until(
 
 
 async def workers_finished(
-    pilot: Pilot,
+    pilot: Pilot[Any],
     target: DOMNode | str,
     timeout: float = 2.0,  # noqa: ASYNC109 - timeout is part of the public API
     interval: float = 0.1,

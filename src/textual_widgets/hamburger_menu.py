@@ -61,6 +61,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll
@@ -102,7 +103,7 @@ class HamburgerItem:
         return cls(id="", label="", is_separator=True)
 
 
-def _item_from_dict(data: dict) -> HamburgerItem:
+def _item_from_dict(data: dict[str, Any]) -> HamburgerItem:
     """Build an item from a JSON dict (see ``HamburgerMenu.from_json``)."""
     if data.get("separator"):
         return HamburgerItem.separator()
@@ -178,7 +179,7 @@ class _HamburgerEntry(Static, can_focus=True):
         is_toggle: bool = False,
         toggle_icon: str = "≡",
         show_tooltip: bool = False,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         # Pre-compute the initial content so the entry already shows its icon
         # the moment it is mounted. Relying on a post-mount refresh proved
@@ -295,7 +296,7 @@ class HamburgerMenu(Widget):
         initial_expanded: bool = False,
         animate_duration: float = 0.15,
         show_tooltips: bool = False,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         """Initialise the menu.
 
@@ -370,7 +371,7 @@ class HamburgerMenu(Widget):
         """Toggle between collapsed and expanded."""
         self.expanded = not self.expanded
 
-    def expand(self) -> None:
+    def expand(self) -> None:  # type: ignore[override]
         self.expanded = True
 
     def collapse(self) -> None:
@@ -431,7 +432,7 @@ class HamburgerMenu(Widget):
     def from_json(
         cls,
         path: str | Path,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> HamburgerMenu:
         """Construct a menu from a JSON config file.
 

@@ -67,7 +67,9 @@ def _write_osc(title: str) -> None:
     try:
         if not stream.isatty():
             return
-        stream.write(_OSC_TITLE.format(title=title))
+        # Ein Titel aus einer Datei darf keine eigenen Steuerbefehle mitbringen
+        safe = "".join(char for char in title if char.isprintable())
+        stream.write(_OSC_TITLE.format(title=safe))
         stream.flush()
     except (OSError, ValueError):
         # Geschlossener oder umgeleiteter Stream — der Titel ist optional.

@@ -30,10 +30,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rich.errors import MarkupError
-from rich.markup import escape
 from rich.text import Text
 from textual.events import Click
 from textual.message import Message
@@ -206,7 +205,7 @@ class LogPanel(RichLog):
         """
         timestamp = datetime.now().strftime("%H:%M:%S")
         try:
-            plain = Text.from_markup(text).plain
+            body = Text.from_markup(text)
         except MarkupError:
             # Der Aufrufer DARF Markup schicken (die klickbaren Links beruhen
             # darauf), also wird es weiter ausgewertet. Kommt aber Fremdtext
@@ -215,15 +214,13 @@ class LogPanel(RichLog):
             # Klammer, und die riss bisher die ganze App um. Ausgerechnet beim
             # Protokollieren eines Fehlers. Woertlich anzeigen ist allemal
             # besser als ein Absturz.
-            text = escape(text)
-            plain = text
-        self._lines.append(f"{timestamp} {plain}")
+            body = Text(text)
+        self._lines.append(f"{timestamp} {body.plain}")
 
-        style = _LEVEL_STYLE.get(level, "")
-        if style:
-            self.write(f"[dim]{timestamp}[/dim] [{style}]{text}[/{style}]")
-        else:
-            self.write(f"[dim]{timestamp}[/dim] {text}")
+        # Als Text zusammengesetzt statt als Markup: ein Backslash am Ende der
+        # Meldung ("C:\\temp\\") hoebe sonst das schliessende Tag auf
+        body.stylize_before(_LEVEL_STYLE.get(level, ""))
+        self.write(self.highlighter(Text.assemble((timestamp, "dim"), " ", body)))
 
     def clear_log(self) -> None:
         """Leert Panel und Plain-Text-Spiegel."""
@@ -299,7 +296,7 @@ class LogPanel(RichLog):
         elif action_id == "hide":
             self.hide()
 
-    def _t(self, key: str, **kwargs: object) -> str:
+    def _t(self, key: str, **kwargs: Any) -> str:
         """Uebersetzt einen Text-Schluessel mit optionalen Platzhaltern."""
         template = _PANEL_TEXT[self._lang].get(key, key)
         return template.format(**kwargs) if kwargs else template
@@ -321,6 +318,10 @@ class LogRouter(_LogRouterBase):
                 Die von einem beliebigen Widget gepostete Log-Nachricht.
         """
         message.stop()
-        panels = self.query(LogPanel)
-        if panels:
-            panels.first().write_log(message.text, message.level)
+        # `App.query` sieht nur den untersten Screen. Das Panel kann auch auf einem
+        # per `push_screen` geoeffneten liegen, der oberste gewinnt.
+        for screen in reversed(self.screen_stack):
+            panels = screen.query(LogPanel)
+            if panels:
+                panels.first().write_log(message.text, message.level)
+                return

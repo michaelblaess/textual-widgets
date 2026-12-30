@@ -16,7 +16,9 @@ from __future__ import annotations
 import contextlib
 import traceback
 from datetime import date
+from typing import Any
 
+from textual import events
 from textual.app import ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
@@ -164,7 +166,7 @@ class SearchStory(Widget):
         "bowie",
     ]
 
-    def __init__(self, **kwargs: object) -> None:
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._entries = list(self.SAMPLE_HISTORY)
 
@@ -283,7 +285,7 @@ class ContextMenuStory(Widget):
             )
             yield Static(_CONTEXTMENU_CODE, markup=False, classes="story-code")
 
-    def on_click(self, event) -> None:
+    def on_click(self, event: events.Click) -> None:
         if event.button != 3:
             return
         try:
@@ -749,7 +751,7 @@ class SettingsStory(Widget):
     }
     """
 
-    def __init__(self, **kwargs: object) -> None:
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         # Persisted between openings — mimics the app's settings store.
         self._settings: dict[str, object] = {

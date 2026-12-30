@@ -179,7 +179,7 @@ class TextInputScreen(ModalScreen[str | None]):
         """Erstellt das Dialog-Layout: Titel, Hinweis, Eingabe, Buttons."""
         with Vertical():
             yield Static(self._title, id="text-title")
-            prompt_label = Label(self._prompt, id="text-prompt")
+            prompt_label = Label(self._prompt, id="text-prompt", markup=False)
             if not self._prompt:
                 prompt_label.add_class("hidden")
             yield prompt_label
@@ -188,7 +188,7 @@ class TextInputScreen(ModalScreen[str | None]):
                 placeholder=self._placeholder,
                 id="text-input",
             )
-            yield Static("", id="text-error")
+            yield Static("", id="text-error", markup=False)
             with Horizontal(id="text-buttons"):
                 yield Button(self._t("ok"), variant="primary", id="text-ok")
                 yield Button(self._t("cancel"), id="text-cancel")

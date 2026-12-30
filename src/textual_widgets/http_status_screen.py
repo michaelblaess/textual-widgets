@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from rich import box
 from rich.console import Group, RenderableType
@@ -343,14 +344,14 @@ class HttpStatusScreen(ModalScreen[None]):
         Binding("question_mark", "close", "Close"),
     ]
 
-    def __init__(self, lang: str = "de", **kwargs: object) -> None:
+    def __init__(self, lang: str = "de", **kwargs: Any) -> None:
         """Erstellt den HTTP-Statuscode-Dialog.
 
         Args:
             lang:
                 Sprachkuerzel ('de' oder 'en'). Unbekannt faellt auf 'en'.
         """
-        super().__init__(**kwargs)  # type: ignore[arg-type]
+        super().__init__(**kwargs)
         self._lang = lang if lang in _TEXT else "en"
 
     def _txt(self, key: str) -> str:

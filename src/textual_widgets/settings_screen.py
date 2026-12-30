@@ -70,7 +70,12 @@ def _reveal_path(path: Path) -> None:
             # Quotes um den Pfad, weil explorer sonst an Leerzeichen scheitert.
             subprocess.Popen(f'explorer /select,"{path}"')
         elif system == "Darwin":
-            subprocess.Popen(["open", "-R", str(path)])
+            subprocess.Popen(
+                ["open", "-R", str(path)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         else:
             _open_directory(path.parent)
 
@@ -80,11 +85,15 @@ def _open_directory(path: Path) -> None:
     with contextlib.suppress(Exception):
         system = platform.system()
         if system == "Windows":
-            os.startfile(str(path))  # type: ignore[attr-defined]
+            os.startfile(str(path))  # type: ignore[attr-defined,unused-ignore]
         elif system == "Darwin":
-            subprocess.Popen(["open", str(path)])
+            subprocess.Popen(
+                ["open", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
         else:
-            subprocess.Popen(["xdg-open", str(path)])
+            subprocess.Popen(
+                ["xdg-open", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
 
 
 # Dialog-Texte pro Sprache. Andere Sprachen fallen auf Englisch zurueck.
@@ -269,7 +278,7 @@ class BaseSettingsScreen(ModalScreen[dict[str, object] | None]):
         """Baut den Sprach-Tab — kommt in jeder App."""
         current = str(self._settings.get("language", self._lang))
         if current not in ("de", "en"):
-            current = "de"
+            current = self._lang if self._lang in ("de", "en") else "en"
         with TabPane(self._t("tab_language"), id="settings-tab-language"):
             with Horizontal(classes="settings-row"):
                 yield Label(self._t("language_label"))
@@ -317,7 +326,7 @@ class BaseSettingsScreen(ModalScreen[dict[str, object] | None]):
                 self._storage_click_map[widget_id] = path
                 with Horizontal(classes="storage-row"):
                     yield Label(f"{label}:", classes="storage-label")
-                    yield Static(str(path), classes="storage-path", id=widget_id)
+                    yield Static(str(path), classes="storage-path", id=widget_id, markup=False)
             yield Static(self._t("storage_hint"), classes="settings-hint")
 
     def collect_app_settings(self, settings: dict[str, object]) -> None:

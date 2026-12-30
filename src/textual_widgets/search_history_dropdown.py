@@ -14,7 +14,9 @@ Zwei Komponenten mit unterschiedlichem Abstraktionsgrad:
 from __future__ import annotations
 
 import contextlib
+from typing import Any
 
+from rich.color import Color as RichColor
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
@@ -85,7 +87,7 @@ class SearchHistoryDropdown(OptionList):
         max_visible: int = 10,
         highlight_style: str = "bold",
         accent_var: str = "accent",
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self._all_entries: list[str] = list(entries or [])
@@ -102,8 +104,11 @@ class SearchHistoryDropdown(OptionList):
 
     def set_entries(self, entries: list[str]) -> None:
         """Setzt die komplette Liste der History-Eintraege neu."""
-        self._all_entries = list(entries)
+        was_visible = self.has_class("-visible")
+        self._all_entries = list(dict.fromkeys(entries))  # der Eintrag ist zugleich die Options-ID
         self._refresh_options()
+        if not was_visible:
+            self.hide()
 
     def filter(self, query: str) -> None:
         """Filtert die Eintraege per Substring (case-insensitive)."""
@@ -135,7 +140,10 @@ class SearchHistoryDropdown(OptionList):
     def _accent_color(self) -> str:
         """Liest die aktuelle Accent-Farbe aus den CSS-Variablen."""
         try:
-            return str(self.app.get_css_variables().get(self._accent_var, "yellow"))
+            accent = str(self.app.get_css_variables().get(self._accent_var, "yellow"))
+            # Textuals ANSI-Themes nennen Farben "ansi_green", das kennt Rich nicht
+            RichColor.parse(accent)
+            return accent
         except Exception:
             return "yellow"
 
@@ -262,7 +270,7 @@ class SearchInputWithHistory(Vertical):
         dropdown_id: str = "search-dropdown",
         highlight_style: str = "bold",
         icon: str = "",
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         """Initialisiert das Such-Eingabefeld mit Verlauf.
 
@@ -346,6 +354,9 @@ class SearchInputWithHistory(Vertical):
         except Exception:
             return
         if event.widget is inp:
+            if self._suppress_show:
+                self._suppress_show = False
+                return
             try:
                 dd = self.query_one(f"#{self._dropdown_id}", SearchHistoryDropdown)
                 dd.filter(inp.value)
@@ -372,8 +383,6 @@ class SearchInputWithHistory(Vertical):
         """Live-Filter waehrend des Tippens."""
         if event.input.id != self._input_id:
             return
-        if self._suppress_show:
-            return
         try:
             dd = self.query_one(f"#{self._dropdown_id}", SearchHistoryDropdown)
             dd.filter(event.value)
@@ -390,11 +399,13 @@ class SearchInputWithHistory(Vertical):
         try:
             inp = self.query_one(f"#{self._input_id}", Input)
             dd = self.query_one(f"#{self._dropdown_id}", SearchHistoryDropdown)
-            self._suppress_show = True
-            inp.value = event.entry
+            # Changed kaeme erst nach diesem Handler an und klappte die Liste wieder auf
+            with inp.prevent(Input.Changed):
+                inp.value = event.entry
             dd.hide()
-            self._suppress_show = False
-            inp.focus()
+            if self.app.focused is not inp:
+                self._suppress_show = True
+                inp.focus()
             # Input.Submitted nachbilden, damit bestehende Submit-Handler greifen.
             self.post_message(Input.Submitted(inp, event.entry))
         except Exception:

@@ -33,6 +33,9 @@ Usage:
 
 from __future__ import annotations
 
+from typing import Any
+
+from rich.cells import cell_len
 from rich.text import Text
 from textual import events
 from textual.app import RenderResult
@@ -74,7 +77,7 @@ class _SplitterBase(Widget):
         target_id: str | None = None,
         min_size: int = 5,
         max_size: int | None = None,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         """Initialisiert den Splitter.
 
@@ -98,7 +101,7 @@ class _SplitterBase(Widget):
         """Findet das Target-Widget — entweder per ID oder als vorigen Sibling."""
         if self._target_id:
             try:
-                return self.app.query_one(f"#{self._target_id}", Widget)
+                return self.screen.query_one(f"#{self._target_id}", Widget)
             except Exception:
                 return None
         # Fallback: vorhergehendes Geschwister im gleichen Container
@@ -294,7 +297,7 @@ class HorizontalSplitter(_SplitterBase):
         title: str = "",
         show_collapse: bool = False,
         show_close: bool = False,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         """Initialisiert den horizontalen Splitter.
 
@@ -362,9 +365,9 @@ class HorizontalSplitter(_SplitterBase):
             icon_cells.append(("collapse", f" {glyph} "))
         if self._show_close:
             icon_cells.append(("close", f" {_CLOSE_GLYPH} "))
-        right_len = sum(len(text) for _, text in icon_cells)
+        right_len = sum(cell_len(text) for _, text in icon_cells)
 
-        fill_n = max(0, w - len(left) - right_len)
+        fill_n = max(0, w - cell_len(left) - right_len)
 
         line = Text(no_wrap=True, overflow="ellipsis")
         if left:
@@ -372,12 +375,12 @@ class HorizontalSplitter(_SplitterBase):
         line.append(_HORIZONTAL_HANDLE_CHAR * fill_n)
 
         self._icon_regions = []
-        x = len(left) + fill_n
+        x = cell_len(left) + fill_n
         for action, text in icon_cells:
             style = "bold reverse" if self._hover_action == action else "bold"
             line.append(text, style=style)
-            self._icon_regions.append((x, x + len(text), action))
-            x += len(text)
+            self._icon_regions.append((x, x + cell_len(text), action))
+            x += cell_len(text)
         return line
 
     def _action_at(self, x: int) -> str | None:

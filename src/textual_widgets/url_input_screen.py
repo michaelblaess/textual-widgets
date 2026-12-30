@@ -227,16 +227,26 @@ class UrlInputScreen(ModalScreen[str | None]):
         # Fehlt das Schema, https:// voranstellen.
         candidate = text if "://" in text else f"https://{text}"
 
-        parsed = urlparse(candidate)
+        try:
+            parsed = urlparse(candidate)
+            has_port = parsed.port is not None  # wirft bei einem Port ausserhalb 0-65535
+        except ValueError:
+            return None
         if parsed.scheme not in ("http", "https"):
             return None
 
         host = parsed.hostname or ""
-        if not host:
+        if not host.strip(".") or any(char.isspace() for char in host):
             return None
 
-        # Ein Host ohne Punkt ist nur als 'localhost' sinnvoll.
-        if "." not in host and host != "localhost":
+        # "mailto:a@b.de" wird mit vorangestelltem https:// zu einer Adresse mit
+        # Zugangsdaten - ohne eigenes Schema ist das nie gemeint.
+        if "://" not in text and "@" in parsed.netloc:
+            return None
+
+        # Ein Host ohne Punkt ist meist ein Tippfehler. Ausnahmen: localhost,
+        # IPv6-Adressen und interne Rechner mit ausdruecklichem Port.
+        if "." not in host and ":" not in host and host != "localhost" and not has_port:
             return None
 
         return candidate

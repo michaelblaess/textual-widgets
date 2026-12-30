@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -135,7 +136,7 @@ class StorybookApp(CrashGuard, LogRouter, App[None]):
         Binding("q,Q", "quit", "Quit", key_display="q"),
     ]
 
-    def __init__(self, **kwargs: object) -> None:
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.crash_guard_lang = "en"
         # Optional: textual-themes registrieren (mit `[storybook]`-Extra dabei)
@@ -230,7 +231,7 @@ class StorybookApp(CrashGuard, LogRouter, App[None]):
                 return
         self.sub_title = ""
 
-    def action_screenshot(self) -> None:
+    def action_screenshot(self, filename: str | None = None, path: str | None = None) -> None:
         """Save an SVG screenshot of the current view."""
         story_slug = (self.sub_title or "screenshot").lower().replace(" ", "-")
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")

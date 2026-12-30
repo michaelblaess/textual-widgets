@@ -25,9 +25,11 @@ from __future__ import annotations
 import traceback
 from typing import TYPE_CHECKING
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
@@ -181,7 +183,9 @@ class ErrorScreen(ModalScreen[None]):
             self.app.copy_to_clipboard(self._report)
             self.notify(self._t["copied"])
         elif event.button.id == "error-quit":
-            self.app.exit()
+            # Rueckgabewert 1 und der Bericht auf der Konsole: sonst sieht ein
+            # Absturz von aussen wie ein regulaeres Ende aus
+            self.app.exit(return_code=1, message=Text(self._report))
         else:
             self.dismiss(None)
 
@@ -208,6 +212,23 @@ class CrashGuard(_CrashGuardBase):
     crash_guard_lang: str = "en"
     _crash_guard_busy: bool = False
 
+    async def _dispatch_message(self, message: Message) -> None:
+        """Faengt Fehler in Aktionen und Handlern der App ab, bevor Textual sie sieht.
+
+        Textual ruft bei einem solchen Fehler zwar `_handle_exception` auf,
+        verlaesst danach aber die Nachrichtenschleife der App. Der Fehlerdialog
+        laege dann auf einer App, die sich gerade beendet - ohne Traceback und
+        mit Rueckgabewert 0.
+
+        Args:
+            message:
+                Die Nachricht, die Textual der App zustellt.
+        """
+        try:
+            await super()._dispatch_message(message)
+        except Exception as error:
+            self._handle_exception(error)
+
     def _handle_exception(self, error: Exception) -> None:
         """Faengt unbehandelte Exceptions ab und zeigt den Fehlerdialog.
 
@@ -224,10 +245,13 @@ class CrashGuard(_CrashGuardBase):
         self._crash_guard_busy = True
         report = "".join(traceback.format_exception(type(error), error, error.__traceback__))
         try:
-            self.push_screen(
-                ErrorScreen(error, report, lang=self.crash_guard_lang),
-                callback=self._crash_guard_reset,
-            )
+            # Im Kontext der App: sonst gehoert der Callback dem Widget, in dem der
+            # Fehler auftrat. Dessen Schleife ist zu Ende, der Guard bliebe belegt.
+            with self._context():
+                self.push_screen(
+                    ErrorScreen(error, report, lang=self.crash_guard_lang),
+                    callback=self._crash_guard_reset,
+                )
         except Exception:
             # Selbst der Fehlerdialog scheitert — regulaerer Absturzpfad.
             super()._handle_exception(error)

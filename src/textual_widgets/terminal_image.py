@@ -218,6 +218,8 @@ class TerminalImage(Container):
     def _zeichnen(self) -> None:
         ziel = self.query_one("#bild-inhalt", Static)
         if not self._daten:
+            self.query(".terminal-image-grafik").remove()
+            ziel.display = True
             ziel.update(Text("(kein Bild)", style="dim"))
             return
 
@@ -231,7 +233,7 @@ class TerminalImage(Container):
 
         # Zurueck auf Halbbloecke: ein zuvor eingehaengtes Grafik-Widget muss
         # weg und der Platzhalter wieder sichtbar werden.
-        self.query("#bild-grafik").remove()
+        self.query(".terminal-image-grafik").remove()
         ziel.display = True
 
         breite = max(1, self.size.width - 2)
@@ -249,7 +251,7 @@ class TerminalImage(Container):
             from PIL import Image
 
             bild = Image.open(io.BytesIO(self._daten))
-            self.query("#bild-grafik").remove()
+            self.query(".terminal-image-grafik").remove()
             # Den Platzhalter ausblenden statt nur zu leeren: ein leerer
             # Static beansprucht sonst weiter eine Zeile und drueckt das Bild
             # nach unten aus dem Rahmen.
@@ -258,9 +260,10 @@ class TerminalImage(Container):
             platzhalter.display = False
             # TGPImage und SixelImage nehmen ein Bild im Konstruktor, die
             # gemeinsame Oberklasse Widget nicht - der Typ ist hier bewusst
-            # weiter als die tatsaechliche Signatur.
+            # weiter als die tatsaechliche Signatur. Keine feste ID: remove()
+            # wirkt verzoegert, das vorige Bild haette sie noch.
             self.mount(
-                klasse(bild, id="bild-grafik", classes="terminal-image-grafik")  # type: ignore[arg-type]
+                klasse(bild, classes="terminal-image-grafik")  # type: ignore[arg-type]
             )
             return True
         except Exception:  # noqa: BLE001 - dann eben Halbbloecke

@@ -37,11 +37,14 @@ import random
 from dataclasses import dataclass
 from importlib import resources
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center, VerticalScroll
+from textual.content import Content
 from textual.events import Click
+from textual.markup import MarkupError
 from textual.screen import ModalScreen
 from textual.widgets import Button, Rule, Static
 
@@ -247,7 +250,7 @@ class AboutScreen(ModalScreen[None]):
         with VerticalScroll(id="about-dialog"):
             yield Static(self._app_name, id="about-title")
             yield Static(self._build_meta(), id="about-meta")
-            yield Static(self._description, id="about-description")
+            yield Static(self._description_content(), id="about-description")
             if self._quote is not None:
                 yield Rule(line_style="solid")
                 yield Static(self._build_quote(self._quote), id="about-quote")
@@ -274,6 +277,14 @@ class AboutScreen(ModalScreen[None]):
         `width: auto`-Container bis zur Bildschirmbreite auf.
         """
         self.query_one("#about-dialog").styles.width = self._dialog_width()
+        self.query_one("#about-dialog").styles.max_width = "100%"
+
+    def _description_content(self) -> Content:
+        """Beschreibung mit Markup - ist es kaputt, woertlich statt mit Absturz."""
+        try:
+            return Content.from_markup(self._description)
+        except MarkupError:
+            return Content(self._description)
 
     def _build_meta(self) -> Text:
         """Baut die Meta-Zeile 'version - Autor - Release - Lizenz'."""
@@ -317,7 +328,7 @@ class AboutScreen(ModalScreen[None]):
     def _dialog_width(self) -> int:
         """Berechnet die Dialogbreite aus der laengsten Inhaltszeile."""
         lines: list[str] = [self._app_name, self._build_meta().plain]
-        lines += self._description.split("\n")
+        lines += self._description_content().plain.split("\n")
         if self._quote is not None:
             lines += self._quote.text.split("\n")
             lines.append(f"- {self._quote.author}")
@@ -327,7 +338,7 @@ class AboutScreen(ModalScreen[None]):
             lines.append(self._homepage_url)
         lines.append(self._footer)
 
-        content = max((len(line) for line in lines), default=0)
+        content = max((cell_len(line) for line in lines), default=0)
         # + 2 Border (thick) + 4 Container-Padding (padding: 1 2)
         return max(_MIN_WIDTH, min(_MAX_WIDTH, content + 6))
 

@@ -9,6 +9,7 @@ Drei Komponenten mit unterschiedlichem Abstraktionsgrad:
 
 import calendar
 from datetime import date
+from typing import Any
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -22,7 +23,7 @@ from textual.widgets import Button, Static
 _MONTH_NAMES = [
     "Januar",
     "Februar",
-    "Maerz",
+    "März",
     "April",
     "Mai",
     "Juni",
@@ -73,7 +74,7 @@ class CalendarGrid(Static):
         selected_style: str = "bold reverse",
         header_style: str = "bold dim",
         weekend_header_style: str = "bold #cc8800",
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         today = date.today()
@@ -190,8 +191,11 @@ class DatePicker(Vertical):
        Block, sobald der Button (z.B. beim Oeffnen des Modal-Dialogs) Focus
        bekommt. Wir uebersteuern das explizit, damit die Nav-Buttons in jedem
        State transparent bleiben. */
-    DatePicker .dp-nav-btn:focus,
-    DatePicker .dp-nav-btn.-active {
+    /* Mit -style-default im Selektor: Textuals eigener Rahmen steht dort und
+       gewinnt sonst - bei Hoehe 1 bleibt dann nur der Rahmen uebrig. */
+    DatePicker .dp-nav-btn.-style-default,
+    DatePicker .dp-nav-btn.-style-default:focus,
+    DatePicker .dp-nav-btn.-style-default.-active {
         background: transparent;
         text-style: bold;
         border: none;
@@ -227,7 +231,7 @@ class DatePicker(Vertical):
         year: int | None = None,
         month: int | None = None,
         selected_day: int = 0,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         today = date.today()
@@ -263,31 +267,18 @@ class DatePicker(Vertical):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Reagiert auf Navigations-Buttons."""
-        btn_id = event.button.id or ""
-        if btn_id == "dp-prev-month":
-            if self._month == 1:
-                self._month = 12
-                self._year -= 1
-            else:
-                self._month -= 1
-            self._update()
-        elif btn_id == "dp-next-month":
-            if self._month == 12:
-                self._month = 1
-                self._year += 1
-            else:
-                self._month += 1
-            self._update()
-        elif btn_id == "dp-prev-year":
-            self._year -= 1
-            self._update()
-        elif btn_id == "dp-next-year":
-            self._year += 1
+        steps = {"dp-prev-month": -1, "dp-next-month": 1, "dp-prev-year": -12, "dp-next-year": 12}
+        step = steps.get(event.button.id or "")
+        if step is None:
+            return
+        year, month = divmod(self._year * 12 + self._month - 1 + step, 12)
+        if date.min.year <= year <= date.max.year:
+            self._year, self._month = year, month + 1
             self._update()
 
     def on_calendar_grid_day_clicked(self, event: CalendarGrid.DayClicked) -> None:
         """Leitet Tagesklick als DateSelected weiter."""
-        date_str = f"{self._year}-{self._month:02d}-{event.day:02d}"
+        date_str = f"{self._year:04d}-{self._month:02d}-{event.day:02d}"
         self.post_message(self.DateSelected(date_str))
 
 
@@ -332,7 +323,7 @@ class DatePickerScreen(ModalScreen[str | None]):
         Binding("escape", "cancel", "Cancel"),
     ]
 
-    def __init__(self, initial_date: str = "", **kwargs: object) -> None:
+    def __init__(self, initial_date: str = "", **kwargs: Any) -> None:
         super().__init__(**kwargs)
         today = date.today()
         self._today = today
@@ -340,14 +331,15 @@ class DatePickerScreen(ModalScreen[str | None]):
         month = today.month
         self._selected_day = 0
         if initial_date:
+            # "YYYY-MM" ohne Tag ist erlaubt, dann ist nur der Monat vorgewaehlt
+            has_day = initial_date.rstrip("-").count("-") >= 2
             try:
-                parts = initial_date.split("-")
-                year = int(parts[0])
-                month = int(parts[1])
-                if len(parts) >= 3 and parts[2]:
-                    self._selected_day = int(parts[2])
-            except (ValueError, IndexError):
+                chosen = date.fromisoformat(initial_date if has_day else f"{initial_date.rstrip('-')}-01")
+            except ValueError:
                 pass
+            else:
+                year, month = chosen.year, chosen.month
+                self._selected_day = chosen.day if has_day else 0
         self._year = year
         self._month = month
 

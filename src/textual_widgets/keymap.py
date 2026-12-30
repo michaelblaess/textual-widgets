@@ -77,6 +77,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from textual.keys import _character_to_key
+
 __all__ = [
     "COMMON_FUNCTION_KEYS",
     "PROTECTED_ACTIONS",
@@ -351,6 +353,26 @@ def find_collisions(bindings: Mapping[str, KeyBinding]) -> tuple[KeymapProblem, 
     return tuple(problems)
 
 
+def _key_names(raw: str) -> list[str]:
+    """Bringt eine von Hand geschriebene Taste auf Textuals Namen.
+
+    Aus `F5` wird `f5`, aus `Ctrl+S` `ctrl+s`, aus `/` `slash` und aus `f5,r`
+    zwei Tasten. Ohne das bleibt die Taste stumm, und eine Kollision mit der
+    richtig geschriebenen faellt nicht auf.
+    """
+
+    text = raw.strip()
+    if len(text) == 1:
+        return [_character_to_key(text)]
+    names: list[str] = []
+    for part in text.split(","):
+        *modifiers, key = part.strip().rsplit("+", 1) if not part.strip().endswith("++") else [part.strip()[:-2], "+"]
+        if key:
+            name = _character_to_key(key.lower()) if len(key) == 1 else key.lower()
+            names.append("+".join([*(modifier.lower() for modifier in modifiers), name]))
+    return names
+
+
 def parse_overrides(raw: object) -> tuple[dict[str, KeyBinding], tuple[KeymapProblem, ...]]:
     """Liest die Anwenderkorrekturen aus der Einstellungsdatei.
 
@@ -375,13 +397,13 @@ def parse_overrides(raw: object) -> tuple[dict[str, KeyBinding], tuple[KeymapPro
         return parsed, (
             KeymapProblem(
                 action="",
-                message="Die eigenen Tastenbelegungen muessen eine Zuordnung Aktion auf Tasten sein.",
+                message="Die eigenen Tastenbelegungen müssen eine Zuordnung Aktion auf Tasten sein.",
             ),
         )
 
     for action, value in raw.items():
         if not isinstance(action, str) or not action:
-            problems.append(KeymapProblem(action=str(action), message=f"Ungueltiger Aktionsname: {action!r}."))
+            problems.append(KeymapProblem(action=str(action), message=f"Ungültiger Aktionsname: {action!r}."))
             continue
         if isinstance(value, str):
             keys: list[str] = [value]
@@ -389,13 +411,13 @@ def parse_overrides(raw: object) -> tuple[dict[str, KeyBinding], tuple[KeymapPro
             keys = [entry for entry in value if isinstance(entry, str) and entry]
         else:
             problems.append(
-                KeymapProblem(action=action, message=f"Die Tasten fuer {action} muessen eine Liste von Texten sein.")
+                KeymapProblem(action=action, message=f"Die Tasten für {action} müssen eine Liste von Texten sein.")
             )
             continue
 
-        keys = [key.strip() for key in keys if key.strip()]
+        keys = [name for key in keys for name in _key_names(key)]
         if not keys:
-            problems.append(KeymapProblem(action=action, message=f"Fuer {action} ist keine Taste angegeben."))
+            problems.append(KeymapProblem(action=action, message=f"Für {action} ist keine Taste angegeben."))
             continue
         parsed[action] = KeyBinding(tuple(keys))
 
@@ -478,57 +500,57 @@ def _apply_overrides(
     """
 
     problems: list[KeymapProblem] = []
-    result: dict[str, KeyBinding] = dict(bindings)
-
+    active: dict[str, KeyBinding] = {}
     for action, override in overrides.items():
-        if action not in result:
+        if action in bindings:
+            active[action] = replace(override, show=bindings[action].show, priority=bindings[action].priority)
+        else:
             problems.append(
-                KeymapProblem(action=action, message=f"Die Anwendung kennt keine Aktion namens {action} - uebergangen.")
+                KeymapProblem(action=action, message=f"Die Anwendung kennt keine Aktion namens {action} - übergangen.")
             )
-            continue
 
-        # Die Tasten, die diese Korrektur anderen Aktionen wegnimmt.
-        verdraengt = {
-            other: [key for key in binding.keys if key in override.keys]
-            for other, binding in result.items()
-            if other != action
+    # Erst alle Korrekturen gemeinsam eintragen, dann die belegten Tasten
+    # wegnehmen. Der Reihe nach verloere beim Tausch zweier Tasten eine Aktion
+    # ihre alte Taste, bevor sie die neue bekommt.
+    while True:
+        wanted = {action: active.get(action, binding) for action, binding in bindings.items()}
+        owner = {key: action for action, override in active.items() for key in override.keys}
+        remaining = {
+            action: tuple(key for key in binding.keys if owner.get(key, action) == action)
+            for action, binding in wanted.items()
         }
-        geschuetzt = [
-            other
-            for other, keys in verdraengt.items()
-            if keys and other in PROTECTED_ACTIONS and len(result[other].keys) == len(keys)
-        ]
-        if geschuetzt:
-            betroffen = ", ".join(geschuetzt)
+        rejected = {
+            owner[key]: action
+            for action, keys in remaining.items()
+            if action in PROTECTED_ACTIONS and wanted[action].keys and not keys
+            for key in wanted[action].keys
+        }
+        if not rejected:
+            break
+        for action, protected in rejected.items():
+            del active[action]
             problems.append(
                 KeymapProblem(
                     action=action,
-                    message=(
-                        f"Die eigene Belegung fuer {action} wuerde {betroffen} die letzte Taste nehmen - verworfen."
-                    ),
+                    message=f"Die eigene Belegung für {action} würde {protected} die letzte Taste nehmen - verworfen.",
                 )
             )
+
+    result: dict[str, KeyBinding] = {}
+    for action, keys in remaining.items():
+        if keys or not wanted[action].keys:
+            result[action] = replace(wanted[action], keys=keys)
             continue
-
-        result[action] = replace(override, show=result[action].show, priority=result[action].priority)
-        for other, keys in verdraengt.items():
-            if not keys:
-                continue
-            rest = tuple(key for key in result[other].keys if key not in override.keys)
-            if rest:
-                result[other] = replace(result[other], keys=rest)
-                continue
-            del result[other]
-            problems.append(
-                KeymapProblem(
-                    action=other,
-                    message=(
-                        f"{other} hat keine Taste mehr, weil die eigene Belegung fuer {action} sie belegt - "
-                        f"die Aktion ist nur noch ueber die Oberflaeche erreichbar."
-                    ),
-                )
+        thieves = ", ".join(dict.fromkeys(owner[key] for key in wanted[action].keys))
+        problems.append(
+            KeymapProblem(
+                action=action,
+                message=(
+                    f"{action} hat keine Taste mehr, weil die eigene Belegung für {thieves} sie belegt - "
+                    f"die Aktion ist nur noch über die Oberfläche erreichbar."
+                ),
             )
-
+        )
     return result, problems
 
 

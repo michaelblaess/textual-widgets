@@ -34,9 +34,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
+from rich.cells import cell_len, set_cell_size
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Vertical
 from textual.events import Click
 from textual.screen import ModalScreen
@@ -107,7 +108,7 @@ class ContextMenuScreen(ModalScreen[str | None]):
     }
     """
 
-    BINDINGS: ClassVar[list[Binding]] = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "cancel", show=False),
     ]
 
@@ -144,9 +145,9 @@ class ContextMenuScreen(ModalScreen[str | None]):
         visible = [i for i in self._items if not i.is_separator]
         max_label = min(
             self._MAX_LABEL_WIDTH,
-            max((len(self._format_label(i)) for i in visible), default=0),
+            max((cell_len(self._format_label(i)) for i in visible), default=0),
         )
-        max_shortcut = max((len(i.shortcut) for i in visible), default=0)
+        max_shortcut = max((cell_len(i.shortcut) for i in visible), default=0)
 
         # In Textual ist `None` der Separator-Marker zwischen Optionen.
         options: list[Option | None] = []
@@ -157,10 +158,10 @@ class ContextMenuScreen(ModalScreen[str | None]):
 
             label = self._truncate(self._format_label(item), max_label)
             rich_label = Text(no_wrap=True, overflow="ellipsis")
-            rich_label.append(label.ljust(max_label))
+            rich_label.append(set_cell_size(label, max_label))
             if max_shortcut > 0:
                 rich_label.append("  ")
-                rich_label.append(item.shortcut.rjust(max_shortcut), style="dim")
+                rich_label.append(" " * (max_shortcut - cell_len(item.shortcut)) + item.shortcut, style="dim")
 
             options.append(Option(rich_label, id=item.id, disabled=not item.enabled))
 
@@ -170,9 +171,9 @@ class ContextMenuScreen(ModalScreen[str | None]):
     @staticmethod
     def _truncate(text: str, max_len: int) -> str:
         """Kuerzt einen Text auf max_len Zellen (mit Ellipsis), sonst unveraendert."""
-        if max_len <= 0 or len(text) <= max_len:
+        if max_len <= 0 or cell_len(text) <= max_len:
             return text
-        return text[: max_len - 1] + "…"
+        return f"{set_cell_size(text, max_len - 1).rstrip()}…"
 
     @staticmethod
     def _format_label(item: ContextMenuItem) -> str:
@@ -234,9 +235,9 @@ class ContextMenuScreen(ModalScreen[str | None]):
         visible = [i for i in self._items if not i.is_separator]
         max_label = min(
             self._MAX_LABEL_WIDTH,
-            max((len(self._format_label(i)) for i in visible), default=0),
+            max((cell_len(self._format_label(i)) for i in visible), default=0),
         )
-        max_shortcut = max((len(i.shortcut) for i in visible), default=0)
+        max_shortcut = max((cell_len(i.shortcut) for i in visible), default=0)
 
         content_w = max_label
         if max_shortcut > 0:

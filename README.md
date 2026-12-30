@@ -273,6 +273,41 @@ class MyApp(App):
 
 **CSS requirement:** the target panel needs a size the splitter can override (a percent or cells default both work; `1fr` is too flexible).
 
+### DockArea / DockPane
+
+Panes the user arranges freely, like in Visual Studio. The panes stay children of one container and are only placed differently, so cursor, scroll position and typed text survive every move.
+
+- Lines between the panes resize them, respecting `min_width` / `min_height` per pane
+- `editing = True` shows a title bar with a grip on every pane. Drag it beside, above or below another pane, onto its middle to swap both, or to the outer edge for the full length. A preview shows where the pane lands, `ESC` cancels
+- Everything also works without a mouse: `move_pane()`, `swap_panes()`, `grow_pane()`, `hide_pane()`, `show_pane()`. A right-click on a title bar posts `PaneMenuRequested`, ready for a `ContextMenuScreen`
+- Layouts are plain values built from `DockSplit.row()` / `DockSplit.column()`, with a ratio or a fixed size in cells. Assign `dock_layout` to switch between presets
+- `layout_to_dict()` / `layout_from_dict()` for saving. Unknown or duplicate panes in a file are dropped instead of raising
+- `ESC` reaches the area only while the focus is inside it. With an input field outside, call `cancel_drag()` from the app
+
+```python
+from textual_widgets import DockArea, DockPane, DockSplit, layout_from_dict, layout_to_dict
+
+IDS = ["files", "list", "player"]
+DEFAULT = DockSplit.column(DockSplit.row("files", "list", ratio=0.3), "player", second_size=3)
+
+class MyApp(App):
+    def compose(self) -> ComposeResult:
+        with DockArea(layout=layout_from_dict(self._settings.get("layout"), IDS) or DEFAULT):
+            with DockPane(id="files", title="Files", min_width=20):
+                yield DirectoryTree(".")
+            with DockPane(id="list", title="Tracks"):
+                yield DataTable()
+            with DockPane(id="player", title="Player", preferred_height=3):
+                yield Player()
+
+    def action_edit_layout(self) -> None:
+        dock = self.query_one(DockArea)
+        dock.editing = not dock.editing
+
+    def on_dock_area_layout_changed(self, event: DockArea.LayoutChanged) -> None:
+        self._settings["layout"] = layout_to_dict(event.layout)
+```
+
 ### AboutScreen
 
 Standardized About dialog as a modal screen — use it instead of hand-rolling one per app. Layout: headline bar, a meta line (`version · author · release · license`), description, a divider, a quote, an optional clickable URL, and a close button. The dialog width is computed from the longest content line, so the divider sits flush.

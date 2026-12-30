@@ -15,6 +15,8 @@ from textual_widgets.disclaimer_screen import (
     DisclaimerStore,
     disclaimer_text,
 )
+from textual_widgets.dock_area import DockArea, DockPane
+from textual_widgets.dock_layout import DockNode, DockSide, DockSplit, layout_from_dict, layout_to_dict, pane_ids
 from textual_widgets.hamburger_menu import HamburgerItem, HamburgerMenu
 from textual_widgets.http_status_screen import HttpStatusScreen
 from textual_widgets.info_header import InfoAction, InfoHeader, InfoItem
@@ -68,6 +70,11 @@ __all__ = [
     "DisclaimerScreen",
     "DisclaimerStore",
     "disclaimer_text",
+    "DockArea",
+    "DockNode",
+    "DockPane",
+    "DockSide",
+    "DockSplit",
     "ErrorScreen",
     "HamburgerItem",
     "HamburgerMenu",
@@ -97,7 +104,10 @@ __all__ = [
     "TextInputScreen",
     "UrlInputScreen",
     "VerticalSplitter",
+    "layout_from_dict",
+    "layout_to_dict",
     "load_quotes",
+    "pane_ids",
     "default_style_for_platform",
     "find_collisions",
     "reset_terminal_title",

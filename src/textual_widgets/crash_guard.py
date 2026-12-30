@@ -67,6 +67,15 @@ _TEXTS: dict[str, dict[str, str]] = {
 }
 
 
+def _visible(text: str) -> str:
+    """Macht Steuerzeichen sichtbar, statt sie ans Terminal durchzureichen.
+
+    Fehlertexte zitieren oft fremde Eingaben. Eine Escape-Sequenz darin koennte
+    beim Ausgeben die Zwischenablage beschreiben oder die Anzeige faelschen.
+    """
+    return "".join(char if char.isprintable() or char in "\n\t" else repr(char)[1:-1] for char in text)
+
+
 class ErrorScreen(ModalScreen[None]):
     """Modal-Dialog mit einem Fehlerbericht.
 
@@ -152,8 +161,8 @@ class ErrorScreen(ModalScreen[None]):
                 Sprachkuerzel ('de' oder 'en') fuer die Dialogtexte.
         """
         super().__init__()
-        self._report = report
-        self._error_line = f"{type(error).__name__}: {error}"
+        self._report = _visible(report)
+        self._error_line = _visible(f"{type(error).__name__}: {error}")
         self._t = _TEXTS.get(lang, _TEXTS["en"])
 
     def compose(self) -> ComposeResult:

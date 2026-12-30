@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -289,6 +290,20 @@ def test_link_endet_vor_dem_satzzeichen(text: str, ziel: str) -> None:
     markup = app.linkify_urls(text)
     assert list(app._link_registry.values()) == [ziel]
     assert Text.from_markup(markup).plain == text
+
+
+def test_lange_klammerfolge_haelt_die_oberflaeche_nicht_auf() -> None:
+    app = LinkApp()
+    start = time.perf_counter()
+    app.linkify_urls("https://x.de/a" + ")" * 300_000)
+    assert list(app._link_registry.values()) == ["https://x.de/a"]
+    assert time.perf_counter() - start < 5
+
+
+def test_fehlerbericht_reicht_keine_steuerzeichen_durch() -> None:
+    screen = ErrorScreen(ValueError("a\x1b]52;c;eA==\x07"), "Zeile 1\n\tb\x9b2J ü")
+    assert screen._error_line == "ValueError: a\\x1b]52;c;eA==\\x07"
+    assert screen._report == "Zeile 1\n\tb\\x9b2J ü"
 
 
 # --- Suchverlauf -------------------------------------------------------------

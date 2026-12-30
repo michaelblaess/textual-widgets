@@ -116,10 +116,15 @@ class ClickableLinksMixin:
     def _url_markup(self, match: re.Match[str]) -> str:
         """Markup zu einer gefundenen URL, Satzzeichen am Ende bleiben Text."""
         found = match.group(1)
-        url = found.rstrip(".,;:!?")
-        # "(siehe https://x.de/a)" - die Klammer gehoert nur dazu, wenn sie in der URL aufging
-        while url.endswith(")") and url.count(")") > url.count("("):
-            url = url[:-1].rstrip(".,;:!?")
+        end = len(found)
+        # "(siehe https://x.de/a)" - die Klammer gehoert nur dazu, wenn sie in der URL aufging.
+        # Einmal zaehlen und nur den Index bewegen: der Text kann fremd und sehr lang sein.
+        unmatched = found.count(")") - found.count("(")
+        while end and (found[end - 1] in ".,;:!?" or (found[end - 1] == ")" and unmatched > 0)):
+            end -= 1
+            if found[end] == ")":
+                unmatched -= 1
+        url = found[:end]
         return f"{self.link_markup(url, url)}{found[len(url) :]}"
 
     def action_open_link(self, link_id: str) -> None:

@@ -340,10 +340,10 @@ class Ersatzbild(Static):
 
 
 async def test_bildwechsel_im_grafikmodus(monkeypatch: pytest.MonkeyPatch) -> None:
-    from PIL import Image
+    image = pytest.importorskip("PIL.Image")
 
     puffer = io.BytesIO()
-    Image.new("RGB", (4, 4)).save(puffer, "PNG")
+    image.new("RGB", (4, 4)).save(puffer, "PNG")
     monkeypatch.setattr(terminal_image, "erkenne_protokoll", lambda: "sixel")
     monkeypatch.setattr(terminal_image, "_grafik_klasse", lambda _: Ersatzbild)
     app = EinWidget(lambda: TerminalImage(puffer.getvalue()))

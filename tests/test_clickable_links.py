@@ -18,7 +18,7 @@ def geoeffnet(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     if platform.system() == "Windows":
         monkeypatch.setattr(clickable_links.os, "startfile", ziele.append)
     else:
-        monkeypatch.setattr(clickable_links.subprocess, "Popen", lambda befehl: ziele.append(befehl[-1]))
+        monkeypatch.setattr(clickable_links.subprocess, "Popen", lambda befehl, **_: ziele.append(befehl[-1]))
     return ziele
 
 

@@ -284,6 +284,18 @@ class DockArea(Widget):
         def control(self) -> DockArea:
             return self.area
 
+    class EditingChanged(Message):
+        """Das Anpassen mit den Titelzeilen hat begonnen oder ist zu Ende."""
+
+        def __init__(self, area: DockArea, editing: bool) -> None:
+            super().__init__()
+            self.area = area
+            self.editing = editing
+
+        @property
+        def control(self) -> DockArea:
+            return self.area
+
     class PaneMenuRequested(Message):
         """Rechtsklick auf die Titelzeile eines Bereichs."""
 
@@ -409,9 +421,12 @@ class DockArea(Widget):
     @editing.setter
     def editing(self, value: bool) -> None:
         self._end_drag()
+        if value == self._editing:
+            return
         self._editing = value
         self.set_class(value, "-editing")
         self._rearrange()
+        self.post_message(self.EditingChanged(self, value))
 
     @property
     def dragging(self) -> bool:

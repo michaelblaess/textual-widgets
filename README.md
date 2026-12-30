@@ -308,6 +308,44 @@ class MyApp(App):
         self._settings["layout"] = layout_to_dict(event.layout)
 ```
 
+### DockWorkspace / DockLayouts
+
+A `DockArea` with a ready-made layout menu: switch between presets, save any number of layouts under a name, rename and delete them, move, resize, swap and hide every pane without a mouse. Texts in German and English.
+
+- The app passes its presets and says how to load and save its settings. `DockWorkspace` only touches the keys `layout`, `layouts`, `own_layouts` and `layout_draft_of`
+- Presets never change: a pane moved in one becomes an unsaved layout that survives switching and restarts until it gets a name or is discarded. New sizes stay with the active layout
+- `show_layout_menu()`, `show_panes_menu()` and `show_pane_menu()` open the menus, at a position or in the middle. A right-click on a title bar does it on its own
+- `ESC` ends moving panes while the focus is inside. With the focus outside, call `leave_editing()` from the app. `EditingChanged` says when that is needed, `hint` holds a line of help to show meanwhile
+- `apply_settings()` after the app changed the settings itself, for example in a settings dialog. `DockLayouts.names()` and `.active()` fill a `Select` there
+
+```python
+from textual_widgets import DockLayouts, DockPane, DockSplit, DockWorkspace
+
+LAYOUTS = DockLayouts({
+    "standard": DockSplit.column(DockSplit.row("files", "list", ratio=0.3), "player", second_size=3),
+    "compact": DockSplit.row("files", "list"),
+})
+
+class MyApp(App):
+    BINDINGS = [Binding("L", "show_layout", "Layout")]
+
+    def compose(self) -> ComposeResult:
+        with DockWorkspace(
+            layouts=LAYOUTS,
+            load=self._store.load,
+            save=self._store.save,
+            preset_labels={"standard": "Standard", "compact": "Compact"},
+            lang="en",
+            menu_key="Shift+L",
+        ):
+            yield DockPane(DirectoryTree("."), id="files", title="Files")
+            yield DockPane(DataTable(), id="list", title="Tracks")
+            yield DockPane(Player(), id="player", title="Player", preferred_height=3)
+
+    def action_show_layout(self) -> None:
+        self.query_one(DockWorkspace).show_layout_menu()
+```
+
 ### AboutScreen
 
 Standardized About dialog as a modal screen — use it instead of hand-rolling one per app. Layout: headline bar, a meta line (`version · author · release · license`), description, a divider, a quote, an optional clickable URL, and a close button. The dialog width is computed from the longest content line, so the divider sits flush.

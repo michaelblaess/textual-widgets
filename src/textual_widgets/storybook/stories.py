@@ -31,6 +31,8 @@ from textual_widgets.crash_guard import ErrorScreen
 from textual_widgets.date_picker import DatePicker, DatePickerScreen
 from textual_widgets.dock_area import DockArea, DockPane
 from textual_widgets.dock_layout import DockSplit
+from textual_widgets.dock_presets import DockLayouts
+from textual_widgets.dock_workspace import DockWorkspace
 from textual_widgets.hamburger_menu import HamburgerItem, HamburgerMenu
 from textual_widgets.info_header import InfoAction, InfoHeader, InfoItem
 from textual_widgets.log_panel import LogMessage, LogPanel
@@ -499,34 +501,53 @@ class SplitterStory(Widget):
 
 
 _DOCKAREA_CODE = """\
-from textual_widgets import DockArea, DockPane, DockSplit, layout_from_dict, layout_to_dict
+from textual_widgets import DockLayouts, DockPane, DockSplit, DockWorkspace
 
-DEFAULT = DockSplit.column(
-    DockSplit.row('files', DockSplit.column('list', 'text'), ratio=0.3),
-    'player', second_size=3,                      # fixed height in cells
-)
+LAYOUTS = DockLayouts({
+    'standard': DockSplit.column(
+        DockSplit.row('files', DockSplit.column('list', 'text'), ratio=0.3),
+        'player', second_size=3,                  # fixed height in cells
+    ),
+    'swapped': DockSplit.row('list', 'files', ratio=0.7),
+})
 
-with DockArea(layout=layout_from_dict(saved, IDS) or DEFAULT):
+with DockWorkspace(layouts=LAYOUTS, load=store.load, save=store.save):
     with DockPane(id='files', title='Files', min_width=15):
         yield DirectoryTree('.')
     ...
 
-self.query_one(DockArea).editing = True           # show the title bars
+def action_show_layout(self) -> None:             # presets, own layouts, panes
+    self.query_one(DockWorkspace).show_layout_menu()
 
-def on_dock_area_layout_changed(self, event) -> None:
-    settings['layout'] = layout_to_dict(event.layout)
+# Without menu and saving: DockArea, its base class
 """
+
+_DOCK_LAYOUTS = DockLayouts(
+    {
+        "standard": DockSplit.column(
+            DockSplit.row("dock-files", DockSplit.column("dock-list", "dock-text"), 0.3),
+            "dock-player",
+            second_size=3,
+        ),
+        "files_right": DockSplit.column(
+            "dock-player",
+            DockSplit.row(DockSplit.column("dock-list", "dock-text"), "dock-files", 0.7),
+            first_size=3,
+        ),
+        "compact": DockSplit.column(DockSplit.row("dock-files", "dock-list", 0.4), "dock-player", second_size=3),
+    }
+)
 
 
 class DockAreaStory(Widget):
-    """Four panes that can be rearranged by dragging their title bars."""
+    """Four panes that can be rearranged and saved under a name."""
 
     DEFAULT_CSS = """
     DockAreaStory {
         layout: vertical;
         height: 1fr;
     }
-    DockAreaStory DockArea {
+    DockAreaStory DockWorkspace {
         height: 20;
         margin: 1 0;
     }
@@ -538,74 +559,61 @@ class DockAreaStory(Widget):
     }
     """
 
-    _LAYOUTS = {
-        "Standard": DockSplit.column(
-            DockSplit.row("dock-files", DockSplit.column("dock-list", "dock-text"), 0.3),
-            "dock-player",
-            second_size=3,
-        ),
-        "Files right": DockSplit.column(
-            "dock-player",
-            DockSplit.row(DockSplit.column("dock-list", "dock-text"), "dock-files", 0.7),
-            first_size=3,
-        ),
-    }
+    def __init__(self) -> None:
+        super().__init__()
+        self._settings: dict[str, Any] = {}
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="story-content"):
-            yield Static("DockArea / DockPane", classes="story-heading")
+            yield Static("DockWorkspace / DockArea / DockPane", classes="story-heading")
             yield Static(
                 "Panes the user arranges like in Visual Studio. Drag a title bar to dock a pane beside, "
                 "above or below another one, onto its middle to swap both, or to the outer edge for the "
-                "full length. ESC cancels. The lines between panes resize them, right-click a title for a menu.",
+                "full length. ESC cancels. The lines between panes resize them, right-click a title for a menu. "
+                "The layout menu switches presets and saves any number of layouts under a name.",
                 classes="story-desc",
             )
             with Horizontal(classes="story-buttons"):
-                yield Checkbox("Title bars", value=True, id="dock-editing")
-                for number, name in enumerate(self._LAYOUTS):
-                    yield Button(name, id=f"dock-layout-{number}")
-            with DockArea(layout=self._LAYOUTS["Standard"], id="dock-demo"):
+                yield Button("Layouts...", id="dock-menu", variant="primary")
+                yield Checkbox("Move panes", value=True, id="dock-editing")
+            with DockWorkspace(
+                layouts=_DOCK_LAYOUTS,
+                load=lambda: self._settings,
+                save=self._save,
+                preset_labels={"standard": "Standard", "files_right": "Files right", "compact": "Compact"},
+                id="dock-demo",
+            ):
                 yield DockPane(Static("src\n  app.py\n  dock_area.py"), id="dock-files", title="Files")
                 yield DockPane(Input("Text survives every move"), id="dock-list", title="Input")
                 yield DockPane(Static("Lorem ipsum"), id="dock-text", title="Text")
                 yield DockPane(Static("Now playing ..."), id="dock-player", title="Player", preferred_height=3)
-            yield Static("", id="dock-status")
+            yield Static("", id="dock-status", markup=False)
             yield Static(_DOCKAREA_CODE, classes="story-code", markup=False)
 
     def on_mount(self) -> None:
         self._dock.editing = True
+        self._show_status()
 
     @property
-    def _dock(self) -> DockArea:
-        return self.query_one("#dock-demo", DockArea)
+    def _dock(self) -> DockWorkspace:
+        return self.query_one("#dock-demo", DockWorkspace)
+
+    def _save(self, settings: dict[str, Any]) -> None:
+        self._settings = settings
+        self._show_status()
+
+    def _show_status(self) -> None:
+        active = self._dock.layout_label(_DOCK_LAYOUTS.active(self._settings))
+        self.query_one("#dock-status", Static).update(f"Active layout: {active}")
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
         self._dock.editing = event.value
 
+    def on_dock_area_editing_changed(self, event: DockArea.EditingChanged) -> None:
+        self.query_one("#dock-editing", Checkbox).value = event.editing
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        number = int(str(event.button.id).rsplit("-", 1)[1])
-        self._dock.dock_layout = list(self._LAYOUTS.values())[number]
-
-    def on_dock_area_layout_changed(self, event: DockArea.LayoutChanged) -> None:
-        self.query_one("#dock-status", Static).update("resized" if event.resized else "rearranged")
-
-    def on_dock_area_pane_menu_requested(self, event: DockArea.PaneMenuRequested) -> None:
-        dock, pane = event.area, str(event.pane.id)
-        items = [
-            ContextMenuItem("left", "Move to the left"),
-            ContextMenuItem("right", "Move to the right"),
-            ContextMenuItem("grow", "Larger"),
-        ]
-
-        def chosen(action: str | None) -> None:
-            if action == "left":
-                dock.move_pane(pane, "left")
-            elif action == "right":
-                dock.move_pane(pane, "right")
-            elif action == "grow":
-                dock.grow_pane(pane)
-
-        self.app.push_screen(ContextMenuScreen(items, at=event.at), callback=chosen)
+        self._dock.show_layout_menu()
 
 
 # ----------------------------------------------------------------------

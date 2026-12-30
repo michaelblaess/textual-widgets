@@ -15,7 +15,7 @@ from textual_widgets.disclaimer_screen import (
     DisclaimerStore,
     disclaimer_text,
 )
-from textual_widgets.dock_area import DockArea, DockPane
+from textual_widgets.dock_area import DROP_LABELS, DockArea, DockPane
 from textual_widgets.dock_layout import DockNode, DockSide, DockSplit, layout_from_dict, layout_to_dict, pane_ids
 from textual_widgets.hamburger_menu import HamburgerItem, HamburgerMenu
 from textual_widgets.http_status_screen import HttpStatusScreen
@@ -70,6 +70,7 @@ __all__ = [
     "DisclaimerScreen",
     "DisclaimerStore",
     "disclaimer_text",
+    "DROP_LABELS",
     "DockArea",
     "DockNode",
     "DockPane",

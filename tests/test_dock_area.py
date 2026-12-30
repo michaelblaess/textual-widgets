@@ -327,3 +327,62 @@ async def test_keine_reste_alter_linien_auf_dem_schirm() -> None:
         app.area.refresh()
         await pilot.pause()
         assert ist == zeilen()
+
+
+async def test_beim_ziehen_haengt_der_bereich_an_der_maus() -> None:
+    app = DockApp()
+    async with app.run_test(size=(100, 40)) as pilot:
+        app.area.editing = True
+        await pilot.pause()
+        geist = app.area._ghost
+        griff = app.query_one("#files DockTitle").region
+        await pilot.mouse_down(offset=(griff.x + 2, griff.y))
+        assert not geist.display
+        for x, y in ((40, 6), (60, 25)):
+            await pilot.hover(offset=(x, y))
+            await pilot.pause(0.1)
+            assert geist.region.contains(x, y) and geist.region.y == y
+        zeilen = [strip.text for strip in app.screen._compositor.render_strips()]
+        assert "Dateien: swap with [Texte]" in zeilen[25]
+        assert "Baum" in zeilen[26]
+        assert app.query_one("#files").has_class("-dragging")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not geist.display and not app.query_one("#files").has_class("-dragging")
+
+
+async def test_ablage_zaehlt_die_stelle_des_loslassens() -> None:
+    """Zwischen dem letzten Bild und dem Loslassen kann die Maus weit gekommen sein."""
+    app = DockApp()
+    async with app.run_test(size=(100, 40)) as pilot:
+        app.area.editing = True
+        await pilot.pause()
+        griff = app.query_one("#files DockTitle").region
+        await pilot.mouse_down(offset=(griff.x + 2, griff.y))
+        await pilot.hover(offset=(60, 25))
+        ziel = app.query_one("#list").region
+        await pilot.mouse_up(offset=(ziel.x + ziel.width // 2, ziel.y + ziel.height // 2))
+        await pilot.pause()
+        assert app.ids() == ["list", "files", "text", "vis", "player"]
+
+
+async def test_ueber_die_flaeche_hinaus_heisst_ganz_nach_aussen() -> None:
+    class MitKopf(DockApp):
+        def compose(self) -> ComposeResult:
+            yield Static("Kopf\nzeile\nn")
+            yield from super().compose()
+
+    app = MitKopf()
+    async with app.run_test(size=(100, 40)) as pilot:
+        app.area.editing = True
+        await pilot.pause()
+        griff = app.query_one("#files DockTitle").region
+        await pilot.mouse_down(offset=(griff.x + 2, griff.y))
+        # Auf der eigenen Titelzeile entlang ist noch nicht "ganz nach oben"
+        await pilot.hover(offset=(griff.x + 9, griff.y))
+        await pilot.pause(0.1)
+        assert app.area._drop is None
+        await pilot.hover(offset=(50, 1))
+        await pilot.mouse_up(offset=(50, 1))
+        await pilot.pause()
+        assert app.query_one("#files").region.width == 100

@@ -7,9 +7,10 @@ Eingaben ueberleben deshalb jeden Umbau.
 
 - Trennlinien lassen sich immer ziehen.
 - Im Bearbeitungsmodus (``editing``) bekommt jeder Bereich eine Titelzeile mit
-  Griff. Zieht man daran, zeigt eine Flaeche, wo er landet: am Rand eines anderen
-  Bereichs daneben, in dessen Mitte im Tausch, am Rand des Ganzen ueber die volle
-  Laenge. ESC bricht ab.
+  Griff. Zieht man daran, haengt sein Bild an der Maus und sagt, was beim
+  Loslassen passiert: am Rand eines anderen Bereichs landet er daneben, in dessen
+  Mitte tauschen beide, am Rand des Ganzen bekommt er die volle Laenge. Die neue
+  Stelle ist schraffiert, die alte verblasst. ESC bricht ab.
 - Alles geht auch ohne Maus ueber Methoden, etwa aus einem Kontextmenue. Ein
   Rechtsklick auf die Titelzeile meldet sich als ``PaneMenuRequested``.
 
@@ -31,7 +32,7 @@ Gespeichert wird nichts, das macht der Konsument bei ``LayoutChanged``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, ClassVar
 
 from rich.segment import Segment
@@ -43,6 +44,7 @@ from textual.geometry import Offset, Region, Size, Spacing
 from textual.layout import Layout, WidgetPlacement
 from textual.message import Message
 from textual.strip import Strip
+from textual.timer import Timer
 from textual.widget import Widget
 
 from textual_widgets.dock_layout import (
@@ -67,6 +69,36 @@ _RESIZE_STEP = 2
 # Anteil eines Bereichs, der als Rand gilt. In der Mitte wird getauscht.
 _EDGE = 0.3
 
+# In flacheren Bereichen waeren oben und unten nicht zu treffen
+_MIN_ROWS_FOR_TOP_BOTTOM = 7
+
+# So viele Spalten am Rand des Ganzen zaehlen als aeusserer Rand
+_OUTER_COLUMNS = 2
+
+# Bild des gezogenen Bereichs an der Maus
+_GHOST_WIDTH = (32, 46)
+_GHOST_HEIGHT = (4, 9)
+_GHOST_GRIP = 3
+
+# Abstand zwischen zwei Bildern beim Ziehen. Die Maus meldet jede Zelle einzeln,
+# das kaeme mit dem Zeichnen nicht mit.
+_DRAG_INTERVAL = 1 / 30
+
+DROP_LABELS: dict[str, str] = {
+    "left": "left of {target}",
+    "right": "right of {target}",
+    "top": "above {target}",
+    "bottom": "below {target}",
+    "swap": "swap with {target}",
+    "outer_left": "far left",
+    "outer_right": "far right",
+    "outer_top": "very top",
+    "outer_bottom": "very bottom",
+}
+"""Beschriftungen beim Ziehen, ueber ``drop_labels`` zu uebersetzen."""
+
+_Drop = tuple[str | None, DockSide | None]
+
 # Linienzeichen nach angrenzenden Linien: 1 oben, 2 rechts, 4 unten, 8 links
 _LINES = {3: "└", 6: "┌", 7: "├", 9: "┘", 11: "┴", 12: "┐", 13: "┤", 14: "┬", 15: "┼"}
 
@@ -83,24 +115,24 @@ class _DockLayout(Layout):
         regions = self._area._compute(size)
         placements = []
         for child in children:
-            overlay = isinstance(child, _DropPreview)
-            region = child.target if isinstance(child, _DropPreview) else regions.get(child.id or "", Region())
+            if isinstance(child, _DropPreview | _Ghost):
+                region, order = child.target, 1 + isinstance(child, _Ghost)
+            else:
+                region, order = regions.get(child.id or "", Region()), 0
             if region:
-                placements.append(
-                    WidgetPlacement(region, Offset(), Spacing(), child, order=int(overlay), overlay=overlay)
-                )
+                placements.append(WidgetPlacement(region, Offset(), Spacing(), child, order=order, overlay=order > 0))
         return placements
 
 
 class _DropPreview(Widget):
-    """Zeigt waehrend des Ziehens, wo der Bereich landet."""
+    """Schraffiert waehrend des Ziehens die Stelle, an der der Bereich landet."""
 
     DEFAULT_CSS = """
     _DropPreview {
         display: none;
         layer: dock-preview;
-        background: $accent 30%;
-        border: heavy $accent;
+        background: $accent 20%;
+        hatch: right $accent 60%;
     }
     """
 
@@ -108,6 +140,40 @@ class _DropPreview(Widget):
 
     def render(self) -> RenderResult:
         return ""
+
+
+class _Ghost(Widget):
+    """Bild des gezogenen Bereichs, haengt mit seiner Titelzeile an der Maus."""
+
+    DEFAULT_CSS = """
+    _Ghost {
+        display: none;
+        layer: dock-preview;
+        background: $surface;
+        border: heavy $accent;
+        border-title-color: $text;
+        border-title-background: $accent;
+        border-title-style: bold;
+    }
+    """
+
+    target: Region = Region()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._picture: list[Strip] = []
+
+    def take(self, pane: DockPane) -> None:
+        """Merkt sich, wie der Inhalt des Bereichs gerade aussieht."""
+        region = pane.region
+        lines = pane.screen._compositor.render_strips()[region.y + 1 : region.bottom]
+        self._picture = [line.crop(region.x, region.right) for line in lines]
+
+    def render_line(self, y: int) -> Strip:
+        width, style = self.content_size.width, self.rich_style
+        if y >= len(self._picture):
+            return Strip.blank(width, style)
+        return self._picture[y].crop(0, width).adjust_cell_length(width, style)
 
 
 class DockTitle(Widget):
@@ -125,7 +191,7 @@ class DockTitle(Widget):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    DockTitle:hover, DockTitle.-dragging {
+    DockTitle:hover {
         background: $accent;
         color: $text;
     }
@@ -147,6 +213,9 @@ class DockPane(Widget):
         layout: vertical;
         width: 1fr;
         height: 1fr;
+    }
+    DockPane.-dragging {
+        opacity: 35%;
     }
     """
 
@@ -250,16 +319,21 @@ class DockArea(Widget):
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel_drag", show=False, priority=True)]
 
-    def __init__(self, *panes: DockPane, layout: DockNode, **kwargs: Any) -> None:
+    def __init__(
+        self, *panes: DockPane, layout: DockNode, drop_labels: Mapping[str, str] | None = None, **kwargs: Any
+    ) -> None:
         """Erstellt die Flaeche.
 
         Args:
             panes: alle Bereiche, auch die anfangs ausgeblendeten
             layout: Anordnung. Ein Bereich, der darin fehlt, ist ausgeblendet.
+            drop_labels: uebersetzte Texte zu `DROP_LABELS`
         """
         super().__init__(**kwargs)
         self._panes = {str(pane.id): pane for pane in panes}
         self._preview = _DropPreview()
+        self._ghost = _Ghost()
+        self._drop_labels = {**DROP_LABELS, **(drop_labels or {})}
         self._dock_layout = _DockLayout(self)
         self._tree_node: DockNode = layout
         self._editing = False
@@ -269,7 +343,9 @@ class DockArea(Widget):
         self._resizing: DockDivider | None = None
         self._resized = False
         self._dragged: DockPane | None = None
-        self._drop: tuple[str | None, DockSide | None] | None = None
+        self._drop: _Drop | None = None
+        self._mouse: Offset | None = None
+        self._drag_timer: Timer | None = None
         if panes:
             self._check(layout)
 
@@ -284,6 +360,7 @@ class DockArea(Widget):
         self._update_visibility()
         yield from self._panes.values()
         yield self._preview
+        yield self._ghost
 
     # --- Anordnung ---
 
@@ -498,7 +575,6 @@ class DockArea(Widget):
             self._set_active_divider(divider.path)
         elif titled is not None:
             self._dragged = titled
-            titled._title_bar.add_class("-dragging")
         else:
             return
         self.capture_mouse()
@@ -512,7 +588,9 @@ class DockArea(Widget):
             self._resize(self._resizing, position.x - origin.x if self._resizing.horizontal else position.y - origin.y)
             self._resized = self._resized or self._tree_node != before
         elif self._dragged is not None:
-            self._show_drop(position)
+            self._mouse = position
+            if self._drag_timer is None:
+                self._start_moving(self._dragged)
         else:
             divider = self._divider_at(position)
             self._set_active_divider(None if divider is None else divider.path)
@@ -522,6 +600,9 @@ class DockArea(Widget):
         if self._resizing is None and self._dragged is None:
             return
         event.stop()
+        if self._drag_timer is not None:
+            # Es gilt die Stelle des Loslassens, nicht das zuletzt gezeichnete Bild
+            self._drop, _ = self._find_drop(event.screen_offset - self.content_region.offset)
         dragged, drop, resized = self._dragged, self._drop, self._resizing is not None and self._resized
         self._end_drag()
         if resized:
@@ -569,31 +650,68 @@ class DockArea(Widget):
         if self._resizing is None and self._dragged is None:
             return
         if self._dragged is not None:
-            self._dragged._title_bar.remove_class("-dragging")
+            self._dragged.remove_class("-dragging")
+        if self._drag_timer is not None:
+            self._drag_timer.stop()
+        self._drag_timer = self._mouse = None
         self._resizing = self._dragged = self._drop = None
         self._set_active_divider(None)
-        self._set_preview(Region())
+        self._set_overlays(Region(), Region())
         self.release_mouse()
 
-    def _set_preview(self, region: Region) -> None:
-        if region != self._preview.target:
-            self._preview.target = region
-            self._preview.display = bool(region)
-            self._rearrange()
+    def _set_overlays(self, preview: Region, ghost: Region) -> None:
+        if (preview, ghost) == (self._preview.target, self._ghost.target):
+            return
+        for widget, region in ((self._preview, preview), (self._ghost, ghost)):
+            widget.target = region
+            widget.display = bool(region)
+        self._rearrange()
 
     # --- Ablegen ---
 
-    def _show_drop(self, position: Offset) -> None:
-        self._drop, region = self._find_drop(position)
-        self._set_preview(region)
+    def _start_moving(self, pane: DockPane) -> None:
+        """Ab der ersten Bewegung haengt das Bild an der Maus. Ein Klick allein bewegt nichts."""
+        self._ghost.take(pane)
+        pane.add_class("-dragging")
+        self._drag_timer = self.set_interval(_DRAG_INTERVAL, self._follow_mouse)
+        self._follow_mouse()
 
-    def _find_drop(self, position: Offset) -> tuple[tuple[str | None, DockSide | None] | None, Region]:
+    def _follow_mouse(self) -> None:
+        """Zeichnet den Stand der Maus, Zwischenschritte entfallen."""
+        if self._mouse is None or self._dragged is None:
+            return
+        position, self._mouse = self._mouse, None
+        self._drop, preview = self._find_drop(position)
+        label = Content(self._describe_drop(self._dragged))
+        self._ghost.border_title = label
+        self._set_overlays(preview, self._ghost_region(self._dragged, position, label.cell_length))
+
+    def _ghost_region(self, pane: DockPane, position: Offset, label: int) -> Region:
+        room = self.content_size
+        # Beschriftung mit Ecken und Abstaenden
+        width = min(max(min(pane.size.width, _GHOST_WIDTH[1]), _GHOST_WIDTH[0], label + 6), room.width)
+        height = min(max(pane.size.height, _GHOST_HEIGHT[0]), _GHOST_HEIGHT[1], room.height)
+        # Die Titelzeile bleibt unter der Maus und im Bild, unten darf es herausragen
+        x = min(max(0, position.x - _GHOST_GRIP), room.width - width)
+        y = min(max(0, position.y), room.height - 1)
+        return Region(x, y, width, height)
+
+    def _describe_drop(self, pane: DockPane) -> str:
+        """Titel des Bereichs und was beim Loslassen mit ihm passiert."""
+        if self._drop is None:
+            return pane.title
+        target, side = self._drop
+        key = "swap" if side is None else side if target is not None else f"outer_{side}"
+        label = self._drop_labels[key].replace("{target}", self._panes[target].title if target else "")
+        return f"{pane.title}: {label}"
+
+    def _find_drop(self, position: Offset) -> tuple[_Drop | None, Region]:
         """Ziel und Seite unter der Maus, dazu die Flaeche fuer die Vorschau."""
         dragged = str(self._dragged.id) if self._dragged is not None else ""
         whole = self.content_size.region
-        if not whole.contains_point(position):
-            return None, Region()
-        side = _outer_side(whole, position)
+        # Ueber der Flaeche steht meist noch etwas, etwa eine Kopfzeile. Dorthin zu
+        # ziehen heisst "ganz nach oben". Nur ohne Platz zaehlt die erste Zeile selbst.
+        side = _outer_side(whole, position, self.content_region, self.screen.size)
         if side is not None and pane_ids(self._tree_node) != [dragged]:
             return (None, side), self._preview_region(whole, side, OUTER_SHARE)
         for name, region in self._visible_regions():
@@ -621,29 +739,26 @@ class DockArea(Widget):
         return regions.items()
 
 
-def _outer_side(region: Region, position: Offset) -> DockSide | None:
-    """Rand des Ganzen, an dem die Maus genau steht."""
-    if position.x == region.x:
-        return "left"
-    if position.x == region.right - 1:
-        return "right"
-    if position.y == region.y:
+def _outer_side(whole: Region, position: Offset, on_screen: Region, screen: Size) -> DockSide | None:
+    """Rand des Ganzen, an dem oder hinter dem die Maus steht."""
+    if position.y < (1 if on_screen.y == 0 else 0):
         return "top"
-    return "bottom" if position.y == region.bottom - 1 else None
+    if position.y >= whole.bottom - (1 if on_screen.bottom >= screen.height else 0):
+        return "bottom"
+    if position.x < _OUTER_COLUMNS:
+        return "left"
+    return "right" if position.x >= whole.right - _OUTER_COLUMNS else None
 
 
 def _inner_side(region: Region, position: Offset) -> DockSide | None:
     """Naechster Rand eines Bereichs, None in seiner Mitte."""
     across = (position.x - region.x + 0.5) / region.width
     down = (position.y - region.y + 0.5) / region.height
-    distances: list[tuple[float, DockSide]] = [
-        (across, "left"),
-        (1 - across, "right"),
-        (down, "top"),
-        (1 - down, "bottom"),
-    ]
+    distances: list[tuple[float, DockSide]] = [(across, "left"), (1 - across, "right")]
+    if region.height >= _MIN_ROWS_FOR_TOP_BOTTOM:
+        distances += [(down, "top"), (1 - down, "bottom")]
     distance, side = min(distances)
     return side if distance < _EDGE else None
 
 
-__all__ = ["DockArea", "DockPane", "DockSplit", "DockTitle"]
+__all__ = ["DROP_LABELS", "DockArea", "DockPane", "DockSplit", "DockTitle"]

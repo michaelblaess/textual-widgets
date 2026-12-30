@@ -278,7 +278,7 @@ class MyApp(App):
 Panes the user arranges freely, like in Visual Studio. The panes stay children of one container and are only placed differently, so cursor, scroll position and typed text survive every move.
 
 - Lines between the panes resize them, respecting `min_width` / `min_height` per pane
-- `editing = True` shows a title bar with a grip on every pane. Drag it beside, above or below another pane, onto its middle to swap both, or to the outer edge for the full length. A preview shows where the pane lands, `ESC` cancels
+- `editing = True` shows a title bar with a grip on every pane. Drag it beside, above or below another pane, onto its middle to swap both, or to the outer edge for the full length. A picture of the pane follows the mouse and says what dropping will do, the new place is hatched. `ESC` cancels. Pass translated texts as `drop_labels` (keys: see `DROP_LABELS`)
 - Everything also works without a mouse: `move_pane()`, `swap_panes()`, `grow_pane()`, `hide_pane()`, `show_pane()`. A right-click on a title bar posts `PaneMenuRequested`, ready for a `ContextMenuScreen`
 - Layouts are plain values built from `DockSplit.row()` / `DockSplit.column()`, with a ratio or a fixed size in cells. Assign `dock_layout` to switch between presets
 - `layout_to_dict()` / `layout_from_dict()` for saving. Unknown or duplicate panes in a file are dropped instead of raising

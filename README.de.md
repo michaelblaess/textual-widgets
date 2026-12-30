@@ -278,7 +278,7 @@ class MyApp(App):
 Bereiche, die sich wie in Visual Studio frei anordnen lassen. Alle bleiben Kinder eines Containers und bekommen nur einen anderen Platz. Cursor, Scrollposition und getippter Text überleben deshalb jeden Umbau.
 
 - Die Linien zwischen den Bereichen ändern die Größe und achten auf `min_width` / `min_height` je Bereich
-- `editing = True` zeigt an jedem Bereich eine Titelzeile mit Griff. Gezogen wird neben, über oder unter einen anderen Bereich, auf dessen Mitte zum Tauschen oder an den äußeren Rand für die volle Länge. Eine Vorschau zeigt, wo der Bereich landet, `ESC` bricht ab
+- `editing = True` zeigt an jedem Bereich eine Titelzeile mit Griff. Gezogen wird neben, über oder unter einen anderen Bereich, auf dessen Mitte zum Tauschen oder an den äußeren Rand für die volle Länge. Ein Bild des Bereichs hängt an der Maus und sagt, was beim Loslassen passiert, die neue Stelle ist schraffiert. `ESC` bricht ab. Übersetzte Texte dafür kommen über `drop_labels` (Schlüssel siehe `DROP_LABELS`)
 - Alles geht auch ohne Maus: `move_pane()`, `swap_panes()`, `grow_pane()`, `hide_pane()`, `show_pane()`. Ein Rechtsklick auf die Titelzeile schickt `PaneMenuRequested`, passend für einen `ContextMenuScreen`
 - Layouts sind einfache Werte aus `DockSplit.row()` / `DockSplit.column()`, mit Verhältnis oder fester Größe in Zellen. Zum Wechseln zwischen Vorlagen `dock_layout` setzen
 - `layout_to_dict()` / `layout_from_dict()` zum Speichern. Unbekannte oder doppelte Bereiche in einer Datei entfallen, statt einen Fehler auszulösen

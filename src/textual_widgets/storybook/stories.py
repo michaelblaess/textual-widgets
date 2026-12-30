@@ -559,8 +559,8 @@ class DockAreaStory(Widget):
     }
     """
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self._settings: dict[str, Any] = {}
 
     def compose(self) -> ComposeResult:
@@ -571,7 +571,7 @@ class DockAreaStory(Widget):
                 "above or below another one, onto its middle to swap both, or to the outer edge for the "
                 "full length. ESC cancels. The lines between panes resize them, right-click a title for a menu. "
                 "The layout menu switches presets and saves any number of layouts under a name.",
-                classes="story-desc",
+                classes="story-description",
             )
             with Horizontal(classes="story-buttons"):
                 yield Button("Layouts...", id="dock-menu", variant="primary")

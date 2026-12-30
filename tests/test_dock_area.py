@@ -271,6 +271,26 @@ async def test_linien_treffen_sich_mit_passenden_zeichen() -> None:
         assert area.render_line(linie.region.y).text[30] == "├"
 
 
+async def test_griff_in_der_mitte_jeder_trennlinie() -> None:
+    app = DockApp()
+    async with app.run_test(size=(100, 40)):
+        area = app.area
+        assert len(area._dividers) == 4
+        for divider in area._dividers:
+            region = divider.region
+            if divider.horizontal:
+                line = "".join(area.render_line(y).text[region.x] for y in range(region.y, region.bottom))
+            else:
+                line = area.render_line(region.y).text[region.x : region.right]
+            mark = "┊" if divider.horizontal else "┄"
+            start = max(0, len(line) - 4) // 2
+            middle = line[start : start + 4]
+            # Eine Kreuzung in der Mitte behaelt ihr Zeichen
+            assert middle.count(mark) >= len(middle) - 1
+            assert set(middle) <= {mark, *"├┤┬┴┼"}
+            assert mark not in line[:start] + line[start + 4 :]
+
+
 def test_unbekannte_bereiche_im_layout_sind_ein_fehler() -> None:
     with pytest.raises(ValueError, match="fremd"):
         DockArea(DockPane(title="A", id="a"), layout=DockSplit.row("a", "fremd"))

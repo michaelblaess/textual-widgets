@@ -5,7 +5,7 @@
 derselben Flaeche, nur ihr Platz aendert sich. Cursor, Scrollposition und
 Eingaben ueberleben deshalb jeden Umbau.
 
-- Trennlinien lassen sich immer ziehen.
+- Trennlinien lassen sich immer ziehen, ein Griff in ihrer Mitte zeigt das an.
 - Im Bearbeitungsmodus (``editing``) bekommt jeder Bereich eine Titelzeile mit
   Griff. Zieht man daran, haengt sein Bild an der Maus und sagt, was beim
   Loslassen passiert: am Rand eines anderen Bereichs landet er daneben, in dessen
@@ -98,6 +98,10 @@ DROP_LABELS: dict[str, str] = {
 """Beschriftungen beim Ziehen, ueber ``drop_labels`` zu uebersetzen."""
 
 _Drop = tuple[str | None, DockSide | None]
+
+# Griff in der Mitte jeder Trennlinie, wie bei VerticalSplitter und HorizontalSplitter
+_HANDLE_SIZE = 4
+_HANDLES = {"│": "┊", "─": "┄"}
 
 # Linienzeichen nach angrenzenden Linien: 1 oben, 2 rechts, 4 unten, 8 links
 _LINES = {3: "└", 6: "┌", 7: "├", 9: "┘", 11: "┴", 12: "┐", 13: "┤", 14: "┬", 15: "┼"}
@@ -296,7 +300,7 @@ class DockArea(Widget):
 
     ALLOW_SELECT = False
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {"dock-area--divider", "dock-area--divider-active"}
+    COMPONENT_CLASSES: ClassVar[set[str]] = {"dock-area--divider", "dock-area--divider-active", "dock-area--handle"}
 
     DEFAULT_CSS = """
     DockArea {
@@ -307,6 +311,10 @@ class DockArea(Widget):
     }
     DockArea > .dock-area--divider {
         color: $foreground 30%;
+    }
+    DockArea > .dock-area--handle {
+        color: $foreground;
+        text-style: bold;
     }
     DockArea > .dock-area--divider-active {
         color: $accent;
@@ -524,8 +532,19 @@ class DockArea(Widget):
             ):
                 if neighbour in owner and owner[neighbour][1] is needs_upright:
                     links |= bit
-            cells.setdefault(y, {})[x] = (_LINES.get(links, "│" if upright else "─"), number)
+            char = _LINES.get(links, "│" if upright else "─")
+            if self._is_handle(self._dividers[number], x, y):
+                char = _HANDLES.get(char, char)
+            cells.setdefault(y, {})[x] = (char, number)
         return cells
+
+    @staticmethod
+    def _is_handle(divider: DockDivider, x: int, y: int) -> bool:
+        """Ob die Zelle zum Griff in der Mitte der Linie gehoert."""
+        region = divider.region
+        length, at = (region.height, y - region.y) if divider.horizontal else (region.width, x - region.x)
+        start = max(0, length - _HANDLE_SIZE) // 2
+        return start <= at < start + _HANDLE_SIZE
 
     def render_line(self, y: int) -> Strip:
         """Zeichnet die Trennlinien in die Luecken zwischen den Bereichen."""
@@ -535,11 +554,13 @@ class DockArea(Widget):
             return Strip.blank(self.size.width, base)
         normal = self.get_component_rich_style("dock-area--divider")
         active = self.get_component_rich_style("dock-area--divider-active")
+        handle = self.get_component_rich_style("dock-area--handle")
         segments = []
         for x in range(self.size.width):
             char, number = row.get(x, (" ", -1))
             is_active = number >= 0 and self._dividers[number].path == self._active_divider
-            segments.append(Segment(char, base if number < 0 else active if is_active else normal))
+            line = handle if char in _HANDLES.values() else normal
+            segments.append(Segment(char, base if number < 0 else active if is_active else line))
         return Strip(segments, self.size.width).simplify()
 
     def _divider_at(self, position: Offset) -> DockDivider | None:

@@ -751,7 +751,7 @@ textual = [
 
 [[package]]
 name = "textual-widgets"
-version = "0.32.4"
+version = "0.33.0"
 source = { editable = "." }
 dependencies = [
     { name = "rich" },
